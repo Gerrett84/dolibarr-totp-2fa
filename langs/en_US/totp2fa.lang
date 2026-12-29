@@ -164,3 +164,12 @@ ApiLoginDisabled=The REST API password login is disabled. Access only via person
 ApiLoginEnabledWarning=The REST API login endpoint (/login) accepts username and password without a 2FA code and therefore bypasses two-factor authentication.
 ApiLoginDisable=Disable API password login
 ApiLoginEnable=Re-enable API password login
+
+EnforceTitle=Make 2FA mandatory
+EnforceShortGroups=Groups with a short grace period (e.g. subcontractors)
+EnforceShortDays=Grace period for these groups (days)
+EnforceOthers=Also require it from all other users
+EnforceOthersDays=Grace period for all others (days)
+EnforceHelp=The period starts at the first login of a user after the rule applies to him. After that only the setup is possible. 0 days = immediately. If a phone is lost, an admin disables 2FA on the user (tab 2FA) and a new period starts. Change the password as well, which signs out all app devices.
+EnforceReminder=Please set up two-factor authentication, %s day(s) left.
+EnforceOverdue=Two-factor authentication is mandatory for your account. Please set it up now.

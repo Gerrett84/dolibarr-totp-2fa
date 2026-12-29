@@ -21,7 +21,7 @@ Add enterprise-grade Two-Factor Authentication (2FA) to your Dolibarr installati
 - **Trusted Devices** - Skip 2FA on trusted devices for configurable days (1-90)
 - **IP Blocking** - Block suspicious IPs manually, view login attempts and statistics
 - **Login Logging** - Track all login attempts (success, failed 2FA, blocked)
-- **Optional Enforcement** - Admin can make 2FA mandatory for specific users or groups
+- **Optional Enforcement** - Make 2FA mandatory with a grace period: a short one for selected groups, another one for everybody else
 - **Multi-Company Support** - Works with Dolibarr Multi-Company module
 - **Secure** - Industry-standard TOTP with 30-second rotating codes
 
@@ -87,7 +87,15 @@ chmod -R 755 totp2fa
 
 ## 📋 Roadmap
 
-### v1.5.2 (Current Release) ✅ – Multi-Company encryption-key fix
+### v1.6.0 (Current Release) ✅ – Mandatory 2FA with grace period
+
+- [x] **Module setup → "Make 2FA mandatory".** Selected groups get a short period (default 3 days), optionally everybody else gets their own (default 14 days). The clock starts at the first login after the rule applies.
+- [x] **After the deadline** only the 2FA setup page and logout are reachable. Administrators can also always reach the module setup.
+- [x] **Disabling 2FA** restarts nothing for your own account (you have to set it up again at once); an administrator resetting another user starts a new period.
+
+> **Upgrade note:** replace the module files, then disable and re-enable the module once (registers the new `main` hook). The rule is **off** after the update.
+
+### v1.5.2 ✅ – Multi-Company encryption-key fix
 
 *Thanks to Frédéric Marie ([@fefed22](https://github.com/fefed22)) for finding and fixing this (PR #6).*
 
@@ -254,6 +262,6 @@ mysqldump -u root -p dolibarr llx_totp2fa_user_settings llx_totp2fa_backup_codes
 
 -----
 
-**Current Version:** 1.5.2
+**Current Version:** 1.6.0
 **Status:** Stable
 **Compatibility:** Dolibarr 21.0+

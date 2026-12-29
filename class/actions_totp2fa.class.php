@@ -214,6 +214,61 @@ class ActionsTotp2fa
     }
 
     /**
+     * Hook updateSession (every backend page): mandatory 2FA
+     *
+     * @return int 0
+     */
+    public function updateSession($parameters, &$object, &$action, $hookmanager)
+    {
+        global $user, $langs;
+
+        dol_include_once('/totp2fa/lib/totp2fa_enforce.lib.php');
+        $state = totp2fa_enforce_state($this->db, (int) $user->id);
+        if ($state === null) {
+            return 0;
+        }
+        // The executed file, not PHP_SELF: that one can be extended by the URL (index.php/user/logout.php)
+        $script = (string) realpath((string) ($_SERVER['SCRIPT_FILENAME'] ?? ''));
+        if (in_array($script, array(realpath(dirname(__DIR__).'/user_setup.php'), realpath(DOL_DOCUMENT_ROOT.'/user/logout.php')), true)) {
+            return 0;
+        }
+        // Admins can always reach the rule itself (e.g. to lengthen a too short period)
+        if (!empty($user->admin) && $script === realpath(dirname(__DIR__).'/admin/setup.php')) {
+            return 0;
+        }
+        if ($state['overdue']) {
+            header('Location: '.dol_buildpath('/totp2fa/user_setup.php', 1).'?id='.(int) $user->id);
+            exit;
+        }
+        // One reminder per session
+        if (empty($_SESSION['totp2fa_enforce_hint']) && $script === realpath(DOL_DOCUMENT_ROOT.'/index.php')) {
+            $_SESSION['totp2fa_enforce_hint'] = 1;
+            $langs->load('totp2fa@totp2fa');
+            $url = dol_buildpath('/totp2fa/user_setup.php', 1).'?id='.(int) $user->id;
+            setEventMessages('<a href="'.$url.'">'.$langs->trans('EnforceReminder', $state['days_left']).'</a>', null, 'warnings');
+        }
+        return 0;
+    }
+
+    /**
+     * Hook afterLogin: the page rendered by the login request itself does not run
+     * updateSession, so send an overdue user on to the next request.
+     *
+     * @return int 0
+     */
+    public function afterLogin($parameters, &$object, &$action, $hookmanager)
+    {
+        dol_include_once('/totp2fa/lib/totp2fa_enforce.lib.php');
+        $state = totp2fa_enforce_state($this->db, (int) $object->id);
+        if ($state !== null && $state['overdue']) {
+            $this->db->commit();
+            header('Location: '.DOL_URL_ROOT.'/index.php');
+            exit;
+        }
+        return 0;
+    }
+
+    /**
      * Get client IP address (proxy headers only honoured from trusted proxies)
      *
      * @return string
