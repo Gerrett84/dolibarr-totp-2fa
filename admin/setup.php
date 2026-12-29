@@ -29,7 +29,9 @@ if (!$res) {
 }
 
 require_once DOL_DOCUMENT_ROOT.'/core/lib/admin.lib.php';
+require_once DOL_DOCUMENT_ROOT.'/core/class/html.form.class.php';
 dol_include_once('/totp2fa/class/user2fa.class.php');
+dol_include_once('/totp2fa/lib/totp2fa_enforce.lib.php');
 
 // Security check
 if (!$user->admin) {
@@ -77,6 +79,21 @@ if ($action == 'migrate_encryption') {
     } else {
         setEventMessages($langs->trans("Error"), null, 'errors');
     }
+}
+
+// Mandatory 2FA
+if ($action == 'set_enforce') {
+    $groups = implode(',', array_filter(array_map('intval', (array) GETPOST('short_groups', 'array'))));
+    $others = GETPOSTINT('others') ? 1 : 0;
+    dolibarr_set_const($db, 'TOTP2FA_ENFORCE_SHORT_GROUPS', $groups, 'chaine', 0, '', $conf->entity);
+    dolibarr_set_const($db, 'TOTP2FA_ENFORCE_SHORT_DAYS', (string) min(90, max(0, GETPOSTINT('short_days'))), 'chaine', 0, '', $conf->entity);
+    dolibarr_set_const($db, 'TOTP2FA_ENFORCE_OTHERS', (string) $others, 'chaine', 0, '', $conf->entity);
+    dolibarr_set_const($db, 'TOTP2FA_ENFORCE_OTHERS_DAYS', (string) min(90, max(0, GETPOSTINT('others_days'))), 'chaine', 0, '', $conf->entity);
+    // Switched off completely: a later activation starts new grace periods
+    if ($groups === '' && !$others) {
+        totp2fa_enforce_reset($db, 0);
+    }
+    setEventMessages($langs->trans("SetupSaved"), null, 'mesgs');
 }
 
 // Trusted Device settings
@@ -337,6 +354,32 @@ print '<br>';
 // Trusted Device Settings
 $trustedEnabled = getDolGlobalInt('TOTP2FA_TRUSTED_DEVICE_ENABLED', 0);
 $trustedDays = getDolGlobalInt('TOTP2FA_TRUSTED_DEVICE_DAYS', 30);
+
+// Mandatory 2FA
+$groupList = array();
+$resql = $db->query("SELECT rowid, nom FROM ".MAIN_DB_PREFIX."usergroup WHERE entity IN (".getEntity('usergroup').") ORDER BY nom");
+while ($resql && ($obj = $db->fetch_object($resql))) {
+    $groupList[$obj->rowid] = $obj->nom;
+}
+$form = new Form($db);
+$selected = array_filter(array_map('intval', explode(',', getDolGlobalString('TOTP2FA_ENFORCE_SHORT_GROUPS'))));
+
+print '<form method="post" action="'.$_SERVER["PHP_SELF"].'">';
+print '<input type="hidden" name="token" value="'.newToken().'">';
+print '<input type="hidden" name="action" value="set_enforce">';
+print '<div class="div-table-responsive-no-min">';
+print '<table class="noborder centpercent">';
+print '<tr class="liste_titre"><td colspan="2">'.$langs->trans("EnforceTitle").'</td></tr>';
+print '<tr class="oddeven"><td class="titlefield">'.$langs->trans("EnforceShortGroups").'</td><td>';
+print $form->multiselectarray('short_groups', $groupList, $selected, 0, 0, 'minwidth300');
+print '</td></tr>';
+print '<tr class="oddeven"><td>'.$langs->trans("EnforceShortDays").'</td><td><input type="number" min="0" max="90" class="width50" name="short_days" value="'.getDolGlobalInt('TOTP2FA_ENFORCE_SHORT_DAYS', 3).'"></td></tr>';
+print '<tr class="oddeven"><td>'.$langs->trans("EnforceOthers").'</td><td><input type="checkbox" name="others" value="1"'.(getDolGlobalInt('TOTP2FA_ENFORCE_OTHERS') ? ' checked' : '').'></td></tr>';
+print '<tr class="oddeven"><td>'.$langs->trans("EnforceOthersDays").'</td><td><input type="number" min="0" max="90" class="width50" name="others_days" value="'.getDolGlobalInt('TOTP2FA_ENFORCE_OTHERS_DAYS', 14).'"></td></tr>';
+print '<tr class="oddeven"><td colspan="2"><span class="opacitymedium">'.$langs->trans("EnforceHelp").'</span></td></tr>';
+print '</table></div>';
+print '<div class="center"><input type="submit" class="button" value="'.$langs->trans("Save").'"></div>';
+print '</form><br>';
 
 // Count trusted devices
 $trustedDevicesCount = 0;

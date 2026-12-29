@@ -60,7 +60,7 @@ class modTOTP2FA extends DolibarrModules
         $this->descriptionlong = "Add Two-Factor Authentication (2FA) to Dolibarr using Time-based One-Time Passwords (TOTP). Compatible with Google Authenticator, Apple Passwords, Microsoft Authenticator, Authy, and other RFC 6238 compliant apps.";
 
         // Version (semantic versioning: major.minor.patch)
-        $this->version = '1.5.2';
+        $this->version = '1.6.0';
 
         // Editor/Publisher
         $this->editor_name = 'Gerrett84';
@@ -91,7 +91,8 @@ class modTOTP2FA extends DolibarrModules
         $this->module_parts = array(
             'hooks' => array(
                 'mainloginpage',  // For getLoginPageExtraOptions hook
-                'login'           // For beforeLoginAuthentication hook
+                'login',          // For beforeLoginAuthentication and afterLogin hook
+                'main'            // For updateSession hook (mandatory 2FA)
             ),
             'triggers' => 1       // Trusted device registration and failed-password logging
         );

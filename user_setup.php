@@ -33,6 +33,7 @@ require_once DOL_DOCUMENT_ROOT.'/core/class/html.form.class.php';
 dol_include_once('/totp2fa/class/user2fa.class.php');
 dol_include_once('/totp2fa/class/totp.class.php');
 dol_include_once('/totp2fa/lib/qrcode.lib.php');
+dol_include_once('/totp2fa/lib/totp2fa_enforce.lib.php');
 
 // Initialize form object
 $form = new Form($db);
@@ -40,8 +41,9 @@ $form = new Form($db);
 // Load translations
 $langs->loadLangs(array("users", "totp2fa@totp2fa"));
 
-// Security check - user must be logged in
-if (!$user->hasRight('totp2fa', 'self', 'manage') && !$user->hasRight('user', 'self', 'creer') && !$user->admin) {
+// Security check - user must be logged in. Who is obliged to use 2FA may always set it up.
+$enforceState = totp2fa_enforce_state($db, (int) $user->id);
+if (!$user->hasRight('totp2fa', 'self', 'manage') && !$user->hasRight('user', 'self', 'creer') && !$user->admin && totp2fa_enforce_days($db, (int) $user->id) === null) {
     accessforbidden();
 }
 
@@ -123,6 +125,11 @@ if ($action == 'confirm_disable' && $confirm == 'yes') {
         $user2fa->disable();
         // Then delete
         $result = $user2fa->delete($user);
+        if ($object->id == $user->id) {
+            totp2fa_enforce_expire($db, (int) $object->id);
+        } else {
+            totp2fa_enforce_reset($db, (int) $object->id);
+        }
         if ($result > 0) {
             setEventMessages($langs->trans("2FADisabledSuccess"), null, 'mesgs');
             $user2fa = new User2FA($db); // Reset object
@@ -137,6 +144,9 @@ if ($action == 'confirm_disable' && $confirm == 'yes') {
 if ($action == 'confirm_regenerate' && $confirm == 'yes') {
     if ($user2fa->id > 0) {
         $user2fa->delete($user);
+        if ($object->id == $user->id) {
+            totp2fa_enforce_expire($db, (int) $object->id);
+        }
         $user2fa = new User2FA($db);
         $user2fa->fk_user = $object->id;
         $result = $user2fa->create($user);
@@ -167,6 +177,14 @@ print dol_get_fiche_head($head, '2fa', $langs->trans("User"), -1, 'user');
 $linkback = '<a href="'.DOL_URL_ROOT.'/user/list.php?restore_lastsearch_values=1">'.$langs->trans("BackToList").'</a>';
 
 dol_banner_tab($object, 'id', $linkback, $user->hasRight('user', 'user', 'lire') || $user->admin);
+
+if ($object->id == $user->id && ($state = totp2fa_enforce_state($db, (int) $user->id)) !== null) {
+    print '<div class="warning">'.($state['overdue'] ? $langs->trans('EnforceOverdue') : $langs->trans('EnforceReminder', $state['days_left']));
+    if ($user->admin) {
+        print ' <a href="'.dol_buildpath('/totp2fa/admin/setup.php', 1).'">'.$langs->trans('EnforceTitle').' &rarr;</a>';
+    }
+    print '</div>';
+}
 
 print '<div class="fichecenter">';
 print '<div class="underbanner clearboth"></div>';

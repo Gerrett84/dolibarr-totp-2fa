@@ -238,3 +238,12 @@ ApiLoginDisabled=Der Passwort-Login der REST-API ist gesperrt. Zugriff nur über
 ApiLoginEnabledWarning=Der REST-API-Login (/login) akzeptiert Benutzername und Passwort ohne 2FA-Code und umgeht damit die Zwei-Faktor-Authentifizierung.
 ApiLoginDisable=Passwort-Login der API sperren
 ApiLoginEnable=Passwort-Login der API wieder erlauben
+
+EnforceTitle=2FA verpflichtend machen
+EnforceShortGroups=Gruppen mit kurzer Frist (z. B. Subunternehmer)
+EnforceShortDays=Frist für diese Gruppen (Tage)
+EnforceOthers=Auch alle anderen Benutzer verpflichten
+EnforceOthersDays=Frist für alle anderen (Tage)
+EnforceHelp=Die Frist beginnt beim ersten Login eines Benutzers, nachdem die Pflicht für ihn gilt. Danach ist nur noch die Einrichtung möglich. 0 Tage = sofort. Geht ein Handy verloren, deaktiviert ein Admin die 2FA am Benutzer (Reiter 2FA), dann beginnt eine neue Frist. Dabei auch das Passwort ändern, das meldet alle App-Geräte ab.
+EnforceReminder=Bitte Zwei-Faktor-Authentifizierung einrichten, noch %s Tag(e).
+EnforceOverdue=Für dein Konto ist die Zwei-Faktor-Authentifizierung vorgeschrieben. Bitte jetzt einrichten.
