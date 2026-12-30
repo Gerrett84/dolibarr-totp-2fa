@@ -137,6 +137,19 @@ class ActionsTotp2fa
         $result = $user2fa->fetch($user_id);
 
         if ($result > 0 && $user2fa->is_enabled) {
+            // The second factor is only looked at once the password is right: nobody without it
+            // learns who uses 2FA, uses up a code or can lock the account with wrong codes
+            if ($this->isPasswordThrottled($obj, $ip_address)) {
+                $this->logLoginAttempt($ip_address, $usertotest, 'blocked');
+                $GLOBALS['totp2fa_attempt_logged'] = true;
+                $langs->load("totp2fa@totp2fa");
+                $this->errors[] = $langs->trans("TooManyAttempts");
+                return -1;
+            }
+            if (!$this->isPasswordValid($this->getSubmittedLogin())) {
+                return 0; // Dolibarr refuses the login and reports it; the trigger guards the rest
+            }
+
             $trustedEnabled = getDolGlobalInt('TOTP2FA_TRUSTED_DEVICE_ENABLED', 0);
             $trustedDays = getDolGlobalInt('TOTP2FA_TRUSTED_DEVICE_DAYS', 30);
 
@@ -234,6 +247,66 @@ class ActionsTotp2fa
     }
 
     /**
+     * Ask Dolibarr's password back ends. Sign-in by an external provider or the web server
+     * has no password here.
+     *
+     * @param string $login Name as submitted
+     * @return bool
+     */
+    private function isPasswordValid($login)
+    {
+        global $conf, $dolibarr_main_authentication;
+
+        $method = defined('MAIN_AUTHENTICATION_POST_METHOD') ? constant('MAIN_AUTHENTICATION_POST_METHOD') : 3;
+        $password = GETPOST('password', 'password', $method);
+        if ($password === '' || $password === null) {
+            return false;
+        }
+        $modes = defined('MAIN_AUTHENTICATION_MODE') ? constant('MAIN_AUTHENTICATION_MODE') : ($dolibarr_main_authentication ?: 'dolibarr');
+        $modes = array_values(array_diff(array_map('trim', explode(',', $modes)), array('http', 'forceuser', 'openid', 'openid_connect', 'googleoauth')));
+        if (!$modes) {
+            return false;
+        }
+        require_once DOL_DOCUMENT_ROOT.'/core/lib/security2.lib.php';
+        $entity = GETPOSTINT('entity') ? GETPOSTINT('entity') : (!empty($conf->entity) ? (int) $conf->entity : 1);
+
+        // main.inc.php checks again and writes its own message
+        $message = $_SESSION['dol_loginmesg'] ?? null;
+        $result = checkLoginPassEntity($login, $password, $entity, $modes);
+        if ($message === null) {
+            unset($_SESSION['dol_loginmesg']);
+        } else {
+            $_SESSION['dol_loginmesg'] = $message;
+        }
+
+        return $result !== '' && $result !== '--bad-login-validity--';
+    }
+
+    /**
+     * Too many failures from this address for this account (10 / 5 min)? Per address only,
+     * so that nobody can lock somebody else out.
+     *
+     * @param object $account    rowid and login
+     * @param string $ip_address Client IP
+     * @return bool
+     */
+    private function isPasswordThrottled($account, $ip_address)
+    {
+        $res = $this->db->query("SELECT email FROM ".MAIN_DB_PREFIX."user WHERE rowid = ".(int) $account->rowid);
+        $row = $res ? $this->db->fetch_object($res) : null;
+        $names = array("'".$this->db->escape($account->login)."'");
+        if ($row && !empty($row->email)) {
+            $names[] = "'".$this->db->escape($row->email)."'";
+        }
+        $sql = "SELECT COUNT(*) as cnt FROM ".MAIN_DB_PREFIX."totp2fa_login_attempts";
+        $sql .= " WHERE username IN (".implode(',', $names).") AND attempt_type IN ('failed_password', 'failed_2fa')";
+        $sql .= " AND ip_address = '".$this->db->escape($ip_address)."' AND datec > DATE_SUB(NOW(), INTERVAL 5 MINUTE)";
+        $res = $this->db->query($sql);
+
+        return $res && (int) $this->db->fetch_object($res)->cnt >= 10;
+    }
+
+    /**
      * Too many failed 2FA attempts from this IP for this user (5 / 5 min) or for this user overall (30 / 15 min)?
      *
      * @param string $username   Login
@@ -280,6 +353,10 @@ class ActionsTotp2fa
         if (in_array($script, array(realpath(dirname(__DIR__).'/user_setup.php'), realpath(DOL_DOCUMENT_ROOT.'/user/logout.php')), true)) {
             return 0;
         }
+        // A forced password change may be done first; every other page still leads to the 2FA setup
+        if (!empty($user->force_pass_change) && $script !== '' && $script === realpath(DOL_DOCUMENT_ROOT.'/user/changepassword.php')) {
+            return 0;
+        }
         // Admins can always reach the rule itself (e.g. to lengthen a too short period)
         if (!empty($user->admin) && $script === realpath(dirname(__DIR__).'/admin/setup.php')) {
             return 0;
@@ -308,7 +385,8 @@ class ActionsTotp2fa
     {
         dol_include_once('/totp2fa/lib/totp2fa_enforce.lib.php');
         $state = totp2fa_enforce_state($this->db, (int) $object->id);
-        if ($state !== null && $state['overdue']) {
+        // With a forced password change Dolibarr redirects to that page itself
+        if ($state !== null && $state['overdue'] && empty($object->force_pass_change)) {
             $this->db->commit();
             header('Location: '.DOL_URL_ROOT.'/index.php');
             exit;
@@ -334,22 +412,7 @@ class ActionsTotp2fa
      */
     private function isIpBlocked($ip_address)
     {
-        global $conf;
-
-        $sql = "SELECT ip_address FROM ".MAIN_DB_PREFIX."totp2fa_ip_blacklist";
-        $sql .= " WHERE active = 1";
-        $sql .= " AND entity = ".(int) $conf->entity;
-        $sql .= " AND (date_expiry IS NULL OR date_expiry > NOW())";
-
-        $resql = $this->db->query($sql);
-        if ($resql) {
-            while ($obj = $this->db->fetch_object($resql)) {
-                if (totp2fa_ip_matches($ip_address, $obj->ip_address)) {
-                    return true;
-                }
-            }
-        }
-        return false;
+        return totp2fa_is_ip_blocked($this->db, $ip_address);
     }
 
     /**

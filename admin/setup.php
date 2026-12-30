@@ -44,7 +44,6 @@ $langs->loadLangs(array("admin", "totp2fa@totp2fa"));
 // Parameters
 $action = GETPOST('action', 'aZ09');
 $value = GETPOST('value', 'alpha');
-$backtopage = GETPOST('backtopage', 'alpha');
 
 /*
  * Actions
@@ -151,7 +150,7 @@ $page_name = "TOTP2FASetup";
 llxHeader('', $langs->trans($page_name));
 
 // Subheader
-$linkback = '<a href="'.($backtopage ? $backtopage : DOL_URL_ROOT.'/admin/modules.php?restore_lastsearch_values=1').'">'.$langs->trans("BackToModuleList").'</a>';
+$linkback = '<a href="'.DOL_URL_ROOT.'/admin/modules.php?restore_lastsearch_values=1'.'">'.$langs->trans("BackToModuleList").'</a>';
 print load_fiche_titre($langs->trans($page_name), $linkback, 'title_setup');
 
 // Configuration header
@@ -174,6 +173,13 @@ $head[$h][2] = 'ipmanagement';
 $h++;
 
 print dol_get_fiche_head($head, 'settings', '', -1, 'fa-shield-alt');
+
+// These ways in ask for the password only, no login hook runs there
+foreach (array('dav' => 'WebDAV', 'webservices' => 'SOAP WebServices') as $module => $label) {
+    if (isModEnabled($module)) {
+        print '<div class="warning">'.$langs->trans("PasswordOnlyAccessWarning", $label).'</div>';
+    }
+}
 
 // Get statistics
 $sql = "SELECT COUNT(*) as total FROM ".MAIN_DB_PREFIX."user WHERE entity IN (".getEntity('user').")";

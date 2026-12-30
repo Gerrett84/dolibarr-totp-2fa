@@ -103,17 +103,31 @@ class TOTP
             $timestamp = time();
         }
 
-        // Check code with time drift tolerance
+        return $this->findTimeStep($secret, $code, $timestamp) !== null;
+    }
+
+    /**
+     * Time step (within the drift tolerance) the code belongs to
+     *
+     * @param string   $secret    Base32 encoded secret
+     * @param string   $code      Code to check
+     * @param int|null $timestamp Unix timestamp (null = current time)
+     * @return int|null Start of that time step as Unix timestamp, null if the code is wrong
+     */
+    public function findTimeStep($secret, $code, $timestamp = null)
+    {
+        if ($timestamp === null) {
+            $timestamp = time();
+        }
+
         for ($i = -$this->timeDrift; $i <= $this->timeDrift; $i++) {
             $testTime = $timestamp + ($i * $this->timeStep);
-            $testCode = $this->generateCode($secret, $testTime);
-
-            if ($this->timingSafeEquals($code, $testCode)) {
-                return true;
+            if ($this->timingSafeEquals($code, $this->generateCode($secret, $testTime))) {
+                return $testTime - ($testTime % $this->timeStep);
             }
         }
 
-        return false;
+        return null;
     }
 
     /**

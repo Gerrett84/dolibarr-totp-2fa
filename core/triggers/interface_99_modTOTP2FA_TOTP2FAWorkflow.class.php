@@ -126,6 +126,9 @@ class InterfaceTOTP2FAWorkflow extends DolibarrTriggers
                 totp2fa_trust_device($this->db, $user->id, getDolGlobalInt('TOTP2FA_TRUSTED_DEVICE_DAYS', 30));
             }
             unset($_SESSION['totp2fa_trust_pending']);
+        } elseif ($action == 'USER_NEW_PASSWORD') {
+            // A new password also ends the trust of all browsers
+            $this->db->query("DELETE FROM ".MAIN_DB_PREFIX."totp2fa_trusted_devices WHERE fk_user = ".(int) $object->id);
         } elseif ($action == 'USER_LOGIN_FAILED') {
             unset($_SESSION['totp2fa_trust_pending']);
             // Log wrong passwords (2FA failures are already logged by the login hook)

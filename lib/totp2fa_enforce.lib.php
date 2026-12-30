@@ -9,6 +9,27 @@
 define('TOTP2FA_PARAM_SINCE', 'TOTP2FA_ENFORCE_SINCE');
 
 /**
+ * A setting of the obligation. Without Multi-Company it counts in every entity number
+ * somebody logs in with, not only where it was saved.
+ *
+ * @param DoliDB $db   Database handler
+ * @param string $name Constant
+ * @return string
+ */
+function totp2fa_enforce_setting($db, $name)
+{
+    global $conf;
+
+    if (isModEnabled('multicompany') || (int) $conf->entity === 1) {
+        return getDolGlobalString($name);
+    }
+    $res = $db->query("SELECT ".$db->decrypt('value')." as value FROM ".MAIN_DB_PREFIX."const WHERE ".$db->decrypt('name')." = '".$db->escape($name)."' AND entity = 1");
+    $row = $res ? $db->fetch_object($res) : null;
+
+    return $row ? (string) $row->value : '';
+}
+
+/**
  * Grace period of a user in days, or null if 2FA is not mandatory for him
  *
  * @param DoliDB $db      Database handler
@@ -17,17 +38,19 @@ define('TOTP2FA_PARAM_SINCE', 'TOTP2FA_ENFORCE_SINCE');
  */
 function totp2fa_enforce_days($db, $user_id)
 {
-    $groups = array_filter(array_map('intval', explode(',', getDolGlobalString('TOTP2FA_ENFORCE_SHORT_GROUPS'))));
+    $groups = array_filter(array_map('intval', explode(',', totp2fa_enforce_setting($db, 'TOTP2FA_ENFORCE_SHORT_GROUPS'))));
     if ($groups) {
         $sql = "SELECT COUNT(*) as nb FROM ".MAIN_DB_PREFIX."usergroup_user";
         $sql .= " WHERE fk_user = ".(int) $user_id." AND fk_usergroup IN (".implode(',', $groups).")";
         $res = $db->query($sql);
         if ($res && $db->fetch_object($res)->nb > 0) {
-            return max(0, getDolGlobalInt('TOTP2FA_ENFORCE_SHORT_DAYS', 3));
+            $days = totp2fa_enforce_setting($db, 'TOTP2FA_ENFORCE_SHORT_DAYS');
+            return max(0, $days === '' ? 3 : (int) $days);
         }
     }
-    if (getDolGlobalInt('TOTP2FA_ENFORCE_OTHERS')) {
-        return max(0, getDolGlobalInt('TOTP2FA_ENFORCE_OTHERS_DAYS', 14));
+    if ((int) totp2fa_enforce_setting($db, 'TOTP2FA_ENFORCE_OTHERS')) {
+        $days = totp2fa_enforce_setting($db, 'TOTP2FA_ENFORCE_OTHERS_DAYS');
+        return max(0, $days === '' ? 14 : (int) $days);
     }
     return null;
 }

@@ -247,3 +247,8 @@ EnforceOthersDays=Frist für alle anderen (Tage)
 EnforceHelp=Die Frist beginnt beim ersten Login eines Benutzers, nachdem die Pflicht für ihn gilt. Danach ist nur noch die Einrichtung möglich. 0 Tage = sofort. Geht ein Handy verloren, deaktiviert ein Admin die 2FA am Benutzer (Reiter 2FA), dann beginnt eine neue Frist. Dabei auch das Passwort ändern, das meldet alle App-Geräte ab.
 EnforceReminder=Bitte Zwei-Faktor-Authentifizierung einrichten, noch %s Tag(e).
 EnforceOverdue=Für dein Konto ist die Zwei-Faktor-Authentifizierung vorgeschrieben. Bitte jetzt einrichten.
+
+# 1.7.0
+CodeRequiredToChange=Zum Ändern ist ein gültiger Code nötig
+EnterCodeToChange=Zur Bestätigung den aktuellen Code aus der App oder einen Backup-Code eingeben:
+PasswordOnlyAccessWarning=Achtung: %s ist aktiv. Dort genügt das Passwort, die 2FA wird nicht abgefragt.

@@ -87,7 +87,22 @@ chmod -R 755 totp2fa
 
 ## 📋 Roadmap
 
-### v1.6.2 (Current Release) ✅ – Security fix
+### v1.7.0 (Current Release) ✅ – Security hardening
+- The code is only checked after the password: a wrong password no longer uses up a code, shows who uses 2FA or counts towards the account lock
+- Switching off or renewing your own 2FA needs a current code or a backup code
+- A code (and every older one) is accepted only once
+- Without `TOTP2FA_TRUSTED_PROXIES` only the address added by the last proxy is used
+- A forced password change comes before the mandatory 2FA setup
+- IP block list and mandatory 2FA also apply to other entity numbers
+- Warning in the setup if WebDAV or SOAP WebServices are enabled
+- Parallel requests cannot get around the attempt limit or use a backup code twice
+- A new password ends the trust of all browsers
+- Output in the activity log is escaped
+- Thanks to [@boartts](https://github.com/boartts) for reporting
+
+**Where 2FA is not asked:** REST API keys, WebDAV and SOAP WebServices (password or key only, keep them off if you do not need them) and sign-in through an external provider (OpenID Connect, Google, web server), which is responsible for the second factor. Behind several reverse proxies set `TOTP2FA_TRUSTED_PROXIES` (IPs/CIDRs).
+
+### v1.6.2 ✅ – Security fix
 - Closes a further way around the login check. All earlier versions, including 1.6.1, are affected, please update immediately.
 - The module is now registered for all entities.
 - Thanks to [@boartts](https://github.com/boartts) for the responsible report.
@@ -270,6 +285,6 @@ mysqldump -u root -p dolibarr llx_totp2fa_user_settings llx_totp2fa_backup_codes
 
 -----
 
-**Current Version:** 1.6.2
+**Current Version:** 1.7.0
 **Status:** Stable
 **Compatibility:** Dolibarr 21.0+

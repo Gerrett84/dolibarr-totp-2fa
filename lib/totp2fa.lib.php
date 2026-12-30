@@ -215,6 +215,11 @@ function totp2fa_get_client_ip()
 
     if (!empty($_SERVER['HTTP_X_FORWARDED_FOR'])) {
         $chain = array_reverse(array_map('trim', explode(',', $_SERVER['HTTP_X_FORWARDED_FOR'])));
+        // No proxy list configured: every private address could be a client, so only the last
+        // entry (added by the proxy we talk to) is believed
+        if (getDolGlobalString('TOTP2FA_TRUSTED_PROXIES') === '') {
+            $chain = array_slice($chain, 0, 1);
+        }
         foreach ($chain as $candidate) {
             if (filter_var($candidate, FILTER_VALIDATE_IP) === false) {
                 break;
@@ -361,4 +366,32 @@ function totp2fa_register_for_all_entities($db)
         $db->query("UPDATE ".MAIN_DB_PREFIX."const SET entity = 0 WHERE rowid = ".(int) $obj->rowid);
         $done[$obj->name] = true;
     }
+}
+
+/**
+ * Is this address on the block list (single address or CIDR range)?
+ *
+ * @param DoliDB $db Database handler
+ * @param string $ip Client address
+ * @return bool
+ */
+function totp2fa_is_ip_blocked($db, $ip)
+{
+    global $conf;
+
+    $sql = "SELECT ip_address FROM ".MAIN_DB_PREFIX."totp2fa_ip_blacklist";
+    $sql .= " WHERE active = 1 AND (date_expiry IS NULL OR date_expiry > NOW())";
+    // Without Multi-Company one list counts in every entity number
+    if (isModEnabled('multicompany')) {
+        $sql .= " AND entity = ".(int) $conf->entity;
+    }
+    $resql = $db->query($sql);
+    if ($resql) {
+        while ($obj = $db->fetch_object($resql)) {
+            if (totp2fa_ip_matches($ip, $obj->ip_address)) {
+                return true;
+            }
+        }
+    }
+    return false;
 }
