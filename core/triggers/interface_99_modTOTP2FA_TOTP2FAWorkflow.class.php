@@ -63,6 +63,31 @@ class InterfaceTOTP2FAWorkflow extends DolibarrTriggers
     }
 
     /**
+     * Did this login pass the second factor, or does it not need one?
+     *
+     * @param User $account Authenticated user
+     * @return bool
+     */
+    private function secondFactorSatisfied($account)
+    {
+        // Sign-in done by an external identity provider or the web server: its job
+        $external = array('http', 'forceuser', 'openid', 'openid_connect', 'googleoauth');
+        $method = isset($account->context['authentication_method']) ? $account->context['authentication_method'] : '';
+        if (in_array($method, $external, true)) {
+            return true;
+        }
+        if (!empty($GLOBALS['totp2fa_passed_user']) && (int) $GLOBALS['totp2fa_passed_user'] === (int) $account->id) {
+            return true;
+        }
+        $user2fa = new User2FA($this->db);
+        $found = $user2fa->fetch($account->id);
+        if ($found < 0) {
+            return false;
+        }
+        return !($found > 0 && $user2fa->is_enabled);
+    }
+
+    /**
      * Execute action
      *
      * @param array         $parameters Parameters
@@ -88,6 +113,14 @@ class InterfaceTOTP2FAWorkflow extends DolibarrTriggers
         dol_include_once('/totp2fa/lib/totp2fa.lib.php');
 
         if ($action == 'USER_LOGIN') {
+            // Safety net on the account that was really authenticated: a negative result makes
+            // main.inc.php destroy the new session
+            if (!$this->secondFactorSatisfied($object)) {
+                unset($_SESSION['totp2fa_trust_pending']);
+                dol_syslog('TOTP2FA: login of '.$object->login.' refused, no second factor in this request', LOG_WARNING);
+                $this->errors[] = 'Two-factor authentication required';
+                return -1;
+            }
             // 2FA code and password were both accepted: now trust this browser (if requested)
             if (!empty($_SESSION['totp2fa_trust_pending']) && (int) $_SESSION['totp2fa_trust_pending'] === (int) $user->id) {
                 totp2fa_trust_device($this->db, $user->id, getDolGlobalInt('TOTP2FA_TRUSTED_DEVICE_DAYS', 30));

@@ -87,7 +87,10 @@ chmod -R 755 totp2fa
 
 ## 📋 Roadmap
 
-### v1.6.0 (Current Release) ✅ – Mandatory 2FA with grace period
+### v1.6.1 (Current Release) ✅ – Security fix
+- Security fix for the login check. All earlier versions are affected, please update immediately.
+
+### v1.6.0 ✅ – Mandatory 2FA with grace period
 
 - [x] **Module setup → "Make 2FA mandatory".** Selected groups get a short period (default 3 days), optionally everybody else gets their own (default 14 days). The clock starts at the first login after the rule applies.
 - [x] **After the deadline** only the 2FA setup page and logout are reachable. Administrators can also always reach the module setup.
@@ -262,6 +265,6 @@ mysqldump -u root -p dolibarr llx_totp2fa_user_settings llx_totp2fa_backup_codes
 
 -----
 
-**Current Version:** 1.6.0
+**Current Version:** 1.6.1
 **Status:** Stable
 **Compatibility:** Dolibarr 21.0+

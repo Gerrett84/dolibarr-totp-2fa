@@ -102,7 +102,7 @@ class ActionsTotp2fa
             return 0;
         }
 
-        $usertotest = isset($parameters['usertotest']) ? $parameters['usertotest'] : GETPOST('username', 'alpha');
+        $usertotest = $this->getSubmittedLogin();
         $totp_code = GETPOST('totp_code', 'alpha');
         $ip_address = $this->getClientIP();
 
@@ -118,18 +118,13 @@ class ActionsTotp2fa
             return 0;
         }
 
-        // Get user ID
-        $sql = "SELECT u.rowid FROM ".MAIN_DB_PREFIX."user as u";
-        $sql .= " WHERE u.login = '".$db->escape($usertotest)."'";
-        $sql .= " AND u.entity IN (".getEntity('user').")";
-
-        $resql = $db->query($sql);
-        if (!$resql || $db->num_rows($resql) == 0) {
-            return 0;
+        $obj = $this->findUser($usertotest);
+        if (!$obj) {
+            return 0; // Unknown here: the USER_LOGIN trigger still checks whoever gets authenticated
         }
-
-        $obj = $db->fetch_object($resql);
-        $user_id = $obj->rowid;
+        $user_id = (int) $obj->rowid;
+        // Count attempts per account, however the user was named in the form
+        $usertotest = $obj->login;
 
         // Check if user has 2FA enabled
         dol_include_once('/totp2fa/class/user2fa.class.php');
@@ -144,6 +139,7 @@ class ActionsTotp2fa
             if (empty($totp_code)) {
                 // Trusted browser (random cookie token): no code needed
                 if ($trustedEnabled && totp2fa_is_device_trusted($db, $user_id)) {
+                    $GLOBALS['totp2fa_passed_user'] = $user_id;
                     return 0;
                 }
                 $langs->load("totp2fa@totp2fa");
@@ -177,6 +173,7 @@ class ActionsTotp2fa
                 return -1;
             }
 
+            $GLOBALS['totp2fa_passed_user'] = $user_id;
             $user2fa->logLoginSuccess();
             $this->logLoginAttempt($ip_address, $usertotest, 'success');
             $GLOBALS['totp2fa_attempt_logged'] = true;
@@ -188,6 +185,48 @@ class ActionsTotp2fa
         }
 
         return 0; // Allow login
+    }
+
+    /**
+     * The name Dolibarr is going to authenticate, taken from the same sources in the same
+     * order as main.inc.php: cookie first, then POST before GET.
+     *
+     * @return string
+     */
+    private function getSubmittedLogin()
+    {
+        if (!empty($_COOKIE['login_dolibarr'])) {
+            return (string) preg_replace('/[^a-zA-Z0-9_@\-\.]/', '', $_COOKIE['login_dolibarr']);
+        }
+        $method = defined('MAIN_AUTHENTICATION_POST_METHOD') ? constant('MAIN_AUTHENTICATION_POST_METHOD') : 3;
+        $login = GETPOST('username', 'alpha', $method);
+        return is_string($login) ? $login : '';
+    }
+
+    /**
+     * Find the account like core/login/functions_dolibarr.php does: by login, or by e-mail
+     *
+     * @param string $name Submitted login or e-mail address
+     * @return object|null rowid and login
+     */
+    private function findUser($name)
+    {
+        global $conf;
+
+        $entity = GETPOSTINT('entity') ? GETPOSTINT('entity') : (!empty($conf->entity) ? (int) $conf->entity : 1);
+
+        $sql = "SELECT rowid, login FROM ".MAIN_DB_PREFIX."user";
+        $sql .= " WHERE (login = '".$this->db->escape($name)."'";
+        if (strpos($name, '@') !== false) {
+            $sql .= " OR email = '".$this->db->escape($name)."'";
+        }
+        $sql .= ") AND entity IN (0, ".((int) $entity).") AND statut = 1";
+        $sql .= " ORDER BY entity DESC";
+
+        $resql = $this->db->query($sql);
+        $obj = $resql ? $this->db->fetch_object($resql) : null;
+
+        return $obj ? $obj : null;
     }
 
     /**
