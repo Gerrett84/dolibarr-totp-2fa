@@ -329,3 +329,36 @@ function totp2fa_trust_device($db, $fk_user, $days)
     }
     return true;
 }
+
+/**
+ * Register the module for all entities (entity 0).
+ *
+ * Login hooks and triggers are only loaded in entities that have the module constants.
+ * Superadmins can log in to any entity number (parameter "entity", also without
+ * Multi-Company), so a registration per entity would let them skip the second factor.
+ *
+ * @param DoliDB $db Database handler
+ * @return void
+ */
+function totp2fa_register_for_all_entities($db)
+{
+    $sql = "SELECT rowid, ".$db->decrypt('name')." as name FROM ".MAIN_DB_PREFIX."const";
+    $sql .= " WHERE ".$db->decrypt('name')." LIKE 'MAIN\\_MODULE\\_TOTP2FA%' AND entity <> 0";
+    $sql .= " ORDER BY entity";
+
+    $resql = $db->query($sql);
+    if (!$resql) {
+        return;
+    }
+    $done = array();
+    while ($obj = $db->fetch_object($resql)) {
+        $where = " WHERE ".$db->decrypt('name')." = '".$db->escape($obj->name)."'";
+        if (isset($done[$obj->name])) {
+            $db->query("DELETE FROM ".MAIN_DB_PREFIX."const".$where." AND entity <> 0");
+            continue;
+        }
+        $db->query("DELETE FROM ".MAIN_DB_PREFIX."const".$where." AND entity = 0");
+        $db->query("UPDATE ".MAIN_DB_PREFIX."const SET entity = 0 WHERE rowid = ".(int) $obj->rowid);
+        $done[$obj->name] = true;
+    }
+}

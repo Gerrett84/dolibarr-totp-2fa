@@ -75,6 +75,8 @@ class ActionsTotp2fa
             return 0;
         }
 
+        totp2fa_register_for_all_entities($this->db);
+
         // Capture output from login extension script (JavaScript for 2FA field)
         ob_start();
         include dol_buildpath('/custom/totp2fa/login_extension.php', 0);
@@ -101,6 +103,8 @@ class ActionsTotp2fa
         if (!isModEnabled('totp2fa')) {
             return 0;
         }
+
+        totp2fa_register_for_all_entities($this->db);
 
         $usertotest = $this->getSubmittedLogin();
         $totp_code = GETPOST('totp_code', 'alpha');
@@ -260,6 +264,11 @@ class ActionsTotp2fa
     public function updateSession($parameters, &$object, &$action, $hookmanager)
     {
         global $user, $langs;
+
+        if (empty($_SESSION['totp2fa_registration_checked'])) {
+            $_SESSION['totp2fa_registration_checked'] = 1;
+            totp2fa_register_for_all_entities($this->db);
+        }
 
         dol_include_once('/totp2fa/lib/totp2fa_enforce.lib.php');
         $state = totp2fa_enforce_state($this->db, (int) $user->id);

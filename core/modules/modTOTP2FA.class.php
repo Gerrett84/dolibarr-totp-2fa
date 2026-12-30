@@ -60,7 +60,7 @@ class modTOTP2FA extends DolibarrModules
         $this->descriptionlong = "Add Two-Factor Authentication (2FA) to Dolibarr using Time-based One-Time Passwords (TOTP). Compatible with Google Authenticator, Apple Passwords, Microsoft Authenticator, Authy, and other RFC 6238 compliant apps.";
 
         // Version (semantic versioning: major.minor.patch)
-        $this->version = '1.6.1';
+        $this->version = '1.6.2';
 
         // Editor/Publisher
         $this->editor_name = 'Gerrett84';
@@ -184,7 +184,13 @@ class modTOTP2FA extends DolibarrModules
 
         $sql = array();
 
-        return $this->_init($sql, $options);
+        $result = $this->_init($sql, $options);
+        if ($result > 0) {
+            dol_include_once('/totp2fa/lib/totp2fa.lib.php');
+            totp2fa_register_for_all_entities($this->db);
+        }
+
+        return $result;
     }
 
     /**
@@ -197,7 +203,8 @@ class modTOTP2FA extends DolibarrModules
      */
     public function remove($options = '')
     {
-        $sql = array();
+        // The registration lives in entity 0, which _remove() does not touch
+        $sql = array("DELETE FROM ".MAIN_DB_PREFIX."const WHERE ".$this->db->decrypt('name')." LIKE 'MAIN\\_MODULE\\_TOTP2FA%' AND entity = 0");
         return $this->_remove($sql, $options);
     }
 

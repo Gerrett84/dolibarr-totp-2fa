@@ -87,7 +87,12 @@ chmod -R 755 totp2fa
 
 ## 📋 Roadmap
 
-### v1.6.1 (Current Release) ✅ – Security fix
+### v1.6.2 (Current Release) ✅ – Security fix
+- Closes a further way around the login check. All earlier versions, including 1.6.1, are affected, please update immediately.
+- The module is now registered for all entities.
+- Thanks to [@boartts](https://github.com/boartts) for the responsible report.
+
+### v1.6.1 ✅ – Security fix
 - Security fix for the login check. All earlier versions are affected, please update immediately.
 
 ### v1.6.0 ✅ – Mandatory 2FA with grace period
@@ -265,6 +270,6 @@ mysqldump -u root -p dolibarr llx_totp2fa_user_settings llx_totp2fa_backup_codes
 
 -----
 
-**Current Version:** 1.6.1
+**Current Version:** 1.6.2
 **Status:** Stable
 **Compatibility:** Dolibarr 21.0+
