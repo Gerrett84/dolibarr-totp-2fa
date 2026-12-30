@@ -156,9 +156,9 @@ if (count($logs) > 0) {
         if (!empty($log['user_login'])) {
             print '<a href="'.DOL_URL_ROOT.'/user/card.php?id='.$log['user_id'].'">';
             print img_picto('', 'user', 'class="paddingright"');
-            print $log['user_login'];
+            print dol_escape_htmltag($log['user_login']);
             if (!empty($log['user_name'])) {
-                print ' <span style="color:#666;">('.$log['user_name'].')</span>';
+                print ' <span style="color:#666;">('.dol_escape_htmltag($log['user_name']).')</span>';
             }
             print '</a>';
         } else {
@@ -192,14 +192,14 @@ if (count($logs) > 0) {
             default:
                 $actionClass = 'badge badge-status0';
         }
-        print '<span class="'.$actionClass.'">'.$actionLabel.'</span>';
+        print '<span class="'.$actionClass.'">'.dol_escape_htmltag($actionLabel).'</span>';
         print '</td>';
 
         // IP Address
-        print '<td>'.$log['ip_address'].'</td>';
+        print '<td>'.dol_escape_htmltag($log['ip_address']).'</td>';
 
         // Details
-        print '<td>'.$log['details'].'</td>';
+        print '<td>'.dol_escape_htmltag($log['details']).'</td>';
 
         print '</tr>';
     }

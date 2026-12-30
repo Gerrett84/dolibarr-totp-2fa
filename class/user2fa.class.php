@@ -401,14 +401,7 @@ class User2FA extends CommonObject
      */
     public function verifyCode($code)
     {
-        if ($this->isLocked()) {
-            return false;
-        }
-
-        // A code stays valid for the whole drift window, so reject re-use for that long
-        if ($this->last_used_code !== null && (string) $this->last_used_code === (string) $code && (time() - $this->last_used_time) < 120) {
-            $this->error = 'This code has already been used.';
-            $this->incrementFailedAttempts();
+        if (!$this->reserveAttempt()) {
             return false;
         }
 
@@ -419,50 +412,51 @@ class User2FA extends CommonObject
             return false;
         }
 
-        // Verify code
-        $isValid = $this->totp->verifyCode($secret, $code);
-
-        if ($isValid) {
-            // Reset failed attempts
-            $this->failed_attempts = 0;
-            $this->last_used_code = $code;
-            $this->last_used_time = time();
-            $this->update(null);
-            return true;
-        } else {
+        $step = $this->totp->findTimeStep($secret, $code);
+        if ($step === null) {
             $this->error = 'Invalid code.';
-            $this->incrementFailedAttempts();
             return false;
         }
-    }
 
-    /**
-     * Increment failed attempts counter
-     *
-     * @return void
-     */
-    private function isLocked()
-    {
-        if ($this->failed_attempts >= 10) {
-            if ((time() - $this->last_failed_attempt) < 300) {
-                $this->error = 'Too many failed attempts. Please wait before trying again.';
-                return true;
-            }
-            $this->failed_attempts = 0;
+        // Neither the same code again nor an older one: last_used_time keeps the newest time
+        // step used. The condition in the UPDATE also covers two requests at the same moment.
+        $sql = "UPDATE ".MAIN_DB_PREFIX.$this->table_element;
+        $sql .= " SET last_used_time = ".(int) $step.", failed_attempts = 0";
+        $sql .= " WHERE fk_user = ".(int) $this->fk_user." AND (last_used_time IS NULL OR last_used_time < ".(int) $step.")";
+        $resql = $this->db->query($sql);
+        if (!$resql || $this->db->affected_rows($resql) < 1) {
+            $this->error = 'This code has already been used.';
+            return false;
         }
-        return false;
+        $this->failed_attempts = 0;
+        $this->last_used_time = (int) $step;
+
+        return true;
     }
 
     /**
-     * Increment the failed attempts counter
+     * Count an attempt before the code is looked at. One UPDATE, so that parallel requests
+     * cannot all pass the limit of 10 per 5 minutes. A correct code resets the counter.
      *
-     * @return void
+     * @return bool False = locked
      */
-    private function incrementFailedAttempts()
+    private function reserveAttempt()
     {
+        $now = time();
+        $sql = "UPDATE ".MAIN_DB_PREFIX.$this->table_element;
+        $sql .= " SET failed_attempts = CASE WHEN last_failed_attempt IS NULL OR last_failed_attempt <= ".($now - 300)." THEN 1 ELSE failed_attempts + 1 END,";
+        $sql .= " last_failed_attempt = ".$now;
+        $sql .= " WHERE fk_user = ".(int) $this->fk_user;
+        $sql .= " AND (failed_attempts < 10 OR last_failed_attempt IS NULL OR last_failed_attempt <= ".($now - 300).")";
+        $resql = $this->db->query($sql);
+        if (!$resql || $this->db->affected_rows($resql) < 1) {
+            $this->error = 'Too many failed attempts. Please wait before trying again.';
+            return false;
+        }
         $this->failed_attempts++;
-        $this->last_failed_attempt = time();
-        $this->update(null);
+        $this->last_failed_attempt = $now;
+
+        return true;
     }
 
     /**
@@ -539,7 +533,7 @@ class User2FA extends CommonObject
      */
     public function verifyBackupCode($code)
     {
-        if ($this->isLocked()) {
+        if (!$this->reserveAttempt()) {
             return false;
         }
 
@@ -561,11 +555,15 @@ class User2FA extends CommonObject
         if ($resql && $this->db->num_rows($resql) > 0) {
             $obj = $this->db->fetch_object($resql);
 
-            // Mark as used
+            // Mark as used; of several requests with the same code only one succeeds
             $sql = "UPDATE ".MAIN_DB_PREFIX."totp2fa_backup_codes";
             $sql .= " SET is_used = 1, date_used = '".$this->db->idate(dol_now())."'";
-            $sql .= " WHERE rowid = ".(int)$obj->rowid;
-            $this->db->query($sql);
+            $sql .= " WHERE rowid = ".(int)$obj->rowid." AND is_used = 0";
+            $upd = $this->db->query($sql);
+            if (!$upd || $this->db->affected_rows($upd) < 1) {
+                $this->error = 'This code has already been used.';
+                return false;
+            }
 
             // Log backup code usage
             $this->logBackupCodeUsed();
@@ -577,7 +575,6 @@ class User2FA extends CommonObject
         }
 
         $this->error = 'Invalid code.';
-        $this->incrementFailedAttempts();
         return false;
     }
 

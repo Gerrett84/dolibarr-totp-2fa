@@ -173,3 +173,8 @@ EnforceOthersDays=Grace period for all others (days)
 EnforceHelp=The period starts at the first login of a user after the rule applies to him. After that only the setup is possible. 0 days = immediately. If a phone is lost, an admin disables 2FA on the user (tab 2FA) and a new period starts. Change the password as well, which signs out all app devices.
 EnforceReminder=Please set up two-factor authentication, %s day(s) left.
 EnforceOverdue=Two-factor authentication is mandatory for your account. Please set it up now.
+
+# 1.7.0
+CodeRequiredToChange=A valid code is needed to change this
+EnterCodeToChange=To confirm, enter the current code from your app or a backup code:
+PasswordOnlyAccessWarning=Warning: %s is enabled. The password alone is enough there, 2FA is not asked.

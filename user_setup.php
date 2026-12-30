@@ -49,7 +49,9 @@ if (!$user->hasRight('totp2fa', 'self', 'manage') && !$user->hasRight('user', 's
 
 // Parameters
 $action = GETPOST('action', 'aZ09');
-$confirm = GETPOST('confirm', 'alpha');
+if (in_array($action, array('confirm_disable', 'confirm_regenerate'), true) && ($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+    $action = '';
+}
 $code = GETPOST('code', 'alpha');
 $backupcode = GETPOST('backupcode', 'alpha');
 $id = GETPOST('id', 'int') ? GETPOST('id', 'int') : $user->id;
@@ -118,8 +120,19 @@ if ($action == 'verify' && !empty($code)) {
     }
 }
 
+// Switching off or renewing the own 2FA needs a current code or a backup code: a stolen session
+// is not enough. Admins reset other users without one (lost phone).
+if (in_array($action, array('confirm_disable', 'confirm_regenerate'), true) && $object->id == $user->id && $user2fa->is_enabled) {
+    $proof = preg_replace('/\s+/', '', (string) GETPOST('proofcode', 'alphanohtml', 2));
+    $proven = $proof !== '' && (strpos($proof, '-') !== false ? $user2fa->verifyBackupCode($proof) : $user2fa->verifyCode($proof));
+    if (!$proven) {
+        setEventMessages($langs->trans("CodeRequiredToChange").($user2fa->error ? ' ('.$user2fa->error.')' : ''), null, 'errors');
+        $action = ($action == 'confirm_disable' ? 'disable' : 'regenerate');
+    }
+}
+
 // Disable 2FA
-if ($action == 'confirm_disable' && $confirm == 'yes') {
+if ($action == 'confirm_disable') {
     if ($user2fa->id > 0) {
         // Disable first (sends notification email)
         $user2fa->disable();
@@ -141,8 +154,9 @@ if ($action == 'confirm_disable' && $confirm == 'yes') {
 }
 
 // Regenerate secret
-if ($action == 'confirm_regenerate' && $confirm == 'yes') {
+if ($action == 'confirm_regenerate') {
     if ($user2fa->id > 0) {
+        $user2fa->disable(); // also forgets the trusted devices
         $user2fa->delete($user);
         if ($object->id == $user->id) {
             totp2fa_enforce_expire($db, (int) $object->id);
@@ -341,13 +355,20 @@ print '</div>'; // fichecenter
 
 print dol_get_fiche_end();
 
-// Confirmation dialogs
-if ($action == 'disable') {
-    print $form->formconfirm($_SERVER["PHP_SELF"].'?id='.$object->id.'&token='.newToken(), $langs->trans("Disable2FA"), $langs->trans("ConfirmDisable2FAForUser"), 'confirm_disable', '', 0, 1);
-}
-
-if ($action == 'regenerate') {
-    print $form->formconfirm($_SERVER["PHP_SELF"].'?id='.$object->id.'&token='.newToken(), $langs->trans("RegenerateSecret"), $langs->trans("ConfirmRegenerate"), 'confirm_regenerate', '', 0, 1);
+// Confirmation forms (POST only)
+if (($action == 'disable' || $action == 'regenerate') && $user2fa->is_enabled) {
+    print '<br><form method="POST" action="'.$_SERVER["PHP_SELF"].'" class="center">';
+    print '<input type="hidden" name="token" value="'.newToken().'">';
+    print '<input type="hidden" name="action" value="confirm_'.$action.'">';
+    print '<input type="hidden" name="id" value="'.((int) $object->id).'">';
+    print '<div class="warning">'.$langs->trans($action == 'disable' ? "ConfirmDisable2FAForUser" : "ConfirmRegenerate").'</div>';
+    if ($object->id == $user->id) {
+        print '<p>'.$langs->trans("EnterCodeToChange").'</p>';
+        print '<input type="text" name="proofcode" size="12" maxlength="12" autocomplete="one-time-code" required autofocus><br><br>';
+    }
+    print '<input type="submit" class="button" value="'.$langs->trans($action == 'disable' ? "Disable2FA" : "RegenerateSecret").'">';
+    print ' <a class="button button-cancel" href="'.$_SERVER["PHP_SELF"].'?id='.((int) $object->id).'">'.$langs->trans("Cancel").'</a>';
+    print '</form>';
 }
 
 llxFooter();

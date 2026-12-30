@@ -57,7 +57,7 @@ $actions = new ActionsTotp2fa($db);
 if ($action == 'block' && !empty($ip_to_block)) {
     $result = $actions->blockIP($ip_to_block, $reason, $user->id, $days);
     if ($result > 0) {
-        setEventMessages($langs->trans("IPBlocked").': '.$ip_to_block, null, 'mesgs');
+        setEventMessages($langs->trans("IPBlocked").': '.dol_escape_htmltag($ip_to_block), null, 'mesgs');
     } else {
         setEventMessages($langs->trans("Error"), null, 'errors');
     }
@@ -68,7 +68,7 @@ if ($action == 'block' && !empty($ip_to_block)) {
 if ($action == 'unblock' && !empty($ip_to_block)) {
     $result = $actions->unblockIP($ip_to_block);
     if ($result > 0) {
-        setEventMessages($langs->trans("IPUnblocked").': '.$ip_to_block, null, 'mesgs');
+        setEventMessages($langs->trans("IPUnblocked").': '.dol_escape_htmltag($ip_to_block), null, 'mesgs');
     } else {
         setEventMessages($langs->trans("Error"), null, 'errors');
     }
